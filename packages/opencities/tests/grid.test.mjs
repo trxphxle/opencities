@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { project } from "../src/builder/geo.mjs";
 import { elevationOf } from "../src/builder/elevation.mjs";
-import { checkJoins, placeFolders } from "../src/check.mjs";
+import { checkJoins } from "../src/check.mjs";
 import { tileOf } from "../src/engine/grid.ts";
 import { zeroOf } from "../src/engine/sea.mjs";
 import { cut } from "../src/engine/squares.ts";
@@ -73,11 +73,9 @@ test("a busy tile is divided into its own four", () => {
   for (const [i, a] of list.entries()) for (const b of list.slice(i + 1)) assert.ok(!nested(a.key, b.key), `${a.key} and ${b.key} overlap`);
 });
 
-test("every place says how high above the sea its zero is", () => {
-  for (const folder of placeFolders(root)) {
-    const [place, scene] = ["place.json", "scene.json"].map((f) => JSON.parse(readFileSync(`${folder}/${f}`, "utf8")));
-    assert.deepEqual(checkJoins(place, scene), [], folder);
-  }
+// `npm run check` asks this of every place.
+test("a place says how high above the sea its zero is", () => {
+  assert.deepEqual(checkJoins(read("gb/london", "place.json"), read("gb/london", "scene.json")), []);
   const place = { center: [40, -75] }, scene = { reach: 3000 };
   assert.match(checkJoins(place, scene)[0], /npm run elevation/);
   assert.match(checkJoins({ ...place, elevation: 3 }, { ...scene, hills: { low: 3 } })[0], /Take it out/);

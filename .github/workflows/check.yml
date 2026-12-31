@@ -42,10 +42,16 @@ jobs:
     timeout-minutes: 15 # Tests took 7 to 9.4 minutes on December 29, 2026, and two runs were stopped at 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          sparse-checkout: ${{ github.event_name == 'pull_request' && fromJSON('"site/scripts\npackages/opencities/src"') || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Download the places that it changes, and those that a test names
+        if: github.event_name == 'pull_request'
+        run: node site/scripts/lean.mjs tests HEAD^1 HEAD # The merge trains test with every place
       - run: npm ci
       - run: npm test
   build:
