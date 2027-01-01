@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { named, need, SAMPLE } from "../scripts/lean.mjs";
+import { kindsLeft, named, need, SAMPLE } from "../scripts/lean.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)), script = fileURLToPath(new URL("../scripts/lean.mjs", import.meta.url));
 
@@ -24,15 +24,23 @@ test("the tests get every place that one of them names, and no other word that l
   assert.deepEqual(named(['read("us/new-york")', "../../places/gb/london/scene.json and bus/york, us/new-yorker", "no/where"], ids), ["gb/london", "us/new-york"]);
 });
 
-test("the sample has every kind of file and setting that five places or more have", () => {
+test("a kind of file or setting that five places have is built, without anybody adding a place to the sample", () => {
+  const place = (id, kinds, size = 1) => ({ id, kinds: ["place.json", ...kinds], size }), four = ["a", "b", "c", "d"].map((n, i) => place(`x/${n}`, ["paths.json"], 9 - i));
+  assert.deepEqual(kindsLeft([place("us/a", []), ...four], ["us/a"]), [], "four places aren't a kind yet");
+  const five = [place("us/a", []), ...four, place("x/e", ["paths.json"], 20)];
+  assert.deepEqual(kindsLeft(five, ["us/a"]), ["x/d"], "the smallest one");
+  assert.deepEqual(kindsLeft(five, ["us/a", "x/e"]), [], "the sample has it");
+  const both = five.map((p) => (p.id === "x/b" ? { ...p, kinds: [...p.kinds, "tallGrass"] } : p)), more = ["e", "f", "g", "h"].map((n) => place(`y/${n}`, ["tallGrass"]));
+  assert.deepEqual(kindsLeft([...both, ...more], ["us/a"]), ["x/b"], "one place for two kinds");
+  assert.deepEqual(kindsLeft([place("us/a", []), ...four, place("x/e", ["paths.json"])].map((p) => ({ ...p, kinds: p.kinds.map((k) => (k === "paths.json" ? "LESSONS.md" : k)) })), ["us/a"]), [], "the site doesn't read it");
+});
+
+test("the sample is nearly complete by itself, so builds stay quick", () => {
   const folders = readdirSync(join(root, "places")).flatMap((c) => (c.startsWith(".") ? [] : readdirSync(join(root, "places", c)).map((n) => `${c}/${n}`))).filter((id) => existsSync(join(root, "places", id, "place.json")));
-  // Only the commands that make a place read these.
-  // The names come from git too, because a pull request downloads only some of the files.
-  const has = {}; for (const f of execFileSync("git", ["ls-files", "-z", "places"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0")) { const [, c, n, k] = f.split("/"); if (k) (has[`${c}/${n}`] ??= new Set()).add(k); }
-  const same = /\.md$|^(?:\.DS_Store|completed|unfinished|private|elevation|most|heights|photoSpots)$/, by = {};
-  for (const id of folders) for (const k of [...new Set([...(has[id] ?? []), ...readdirSync(join(root, "places", id))]), ...Object.keys(JSON.parse(readFileSync(join(root, "places", id, "place.json"), "utf8")))]) if (!same.test(k)) (by[k] ??= []).push(id);
-  const missing = Object.entries(by).filter(([, ids]) => ids.length >= 5 && !ids.some((id) => SAMPLE.includes(id))).map(([k, ids]) => `${k}, as in ${ids[0]}`);
-  assert.deepEqual(missing, [], "Add a place with it to SAMPLE in site/scripts/lean.mjs");
+  const more = kindsLeft(folders.map((id) => ({ id, kinds: [...readdirSync(join(root, "places", id)), ...Object.keys(JSON.parse(readFileSync(join(root, "places", id, "place.json"), "utf8")))], size: 1 })), SAMPLE);
+  // Only a word to the maintainers. A new city must never fail for it.
+  if (more.length > 3) console.warn(`Pull requests build ${more.length} places besides SAMPLE in site/scripts/lean.mjs: ${more.join(", ")}. One place with several of these kinds in SAMPLE would be quicker`);
+  for (const id of SAMPLE) assert.ok(folders.includes(id), id);
 });
 
 test("a checkout holds what changed, a little of the rest, and every map that overlaps", () => {
@@ -48,6 +56,13 @@ test("a checkout holds what changed, a little of the rest, and every map that ov
     for (const f of ["places/us/b/models/x.json", "places/us/b/facts.json", "places/us/c/scene.json"]) assert.ok(!here(f), f);
     assert.equal(run("these", "us/c"), "PREPARE_ONLY=us/c\n");
     assert.ok(here("places/us/c/scene.json") && !here("places/us/a/scene.json"));
+    // Five places with a new kind of file: one of them is built with a change that has nothing to do with it.
+    for (let i = 0; i < 5; i++) { put(`places/xx/p${i}/place.json`, { center: [i * 5, 20], reach: 2000 }); put(`places/xx/p${i}/new.json`, {}); }
+    git("add", "--sparse", "places/xx"); git("commit", "-qm", "five");
+    put("places/us/c/scene.json", { changed: 1 }); git("commit", "-qam", "c");
+    const [, built] = /^PREPARE_ONLY=(.*)\n$/.exec(run("build", "HEAD^1", "HEAD"));
+    assert.ok(built.split(" ").includes("us/c") && /xx\/p\d/.test(built), built);
+    assert.ok(here(`places/${/xx\/p\d/.exec(built)[0]}/new.json`));
     mkdirSync(join(at, "site/tests")); writeFileSync(join(at, "site/tests/b.test.mjs"), 'open("us/b");\n'); git("add", "site/tests"); git("commit", "-qm", "a test");
     assert.equal(run("tests", "HEAD^1", "HEAD"), "", "it only downloads");
     for (const f of ["site/tests/b.test.mjs", "places/us/b/scene.json", "places/us/b/models/x.json", "places/us/c/houses.json", "places/us/c/place.json"]) assert.ok(here(f), f);
