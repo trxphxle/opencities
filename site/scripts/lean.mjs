@@ -1,7 +1,7 @@
 // Downloads only the places that a check of a pull request needs, because all of them together are over 4 GB. The merge trains build every place, and the full check before a release checks them all too.
 //   node site/scripts/lean.mjs places FROM TO   the places that changed, and the maps that they overlap
 //   node site/scripts/lean.mjs build FROM TO    the places that changed, SAMPLE, and a place for each kind that SAMPLE lacks
-//   node site/scripts/lean.mjs tests FROM TO    the places that changed, and those that a test names
+//   node site/scripts/lean.mjs tests FROM TO    the places that changed, and those that a test names or checks
 //   node site/scripts/lean.mjs these ID...      these places
 // Run it from the top of a checkout made with `sparse-checkout`. It tells the next steps on GitHub which places they are, and downloads everything when it can't tell.
 import { execFileSync } from "node:child_process";
@@ -15,8 +15,8 @@ import { touch } from "./check-neighbors.mjs";
 export const SAMPLE = ["us/new-york", "us/san-francisco", "us/las-vegas", "us/washington", "us/yosemite", "np/sagarmatha-everest", "fr/paris", "it/rome", "gb/durham", "fr/rouen", "fr/elven", "kr/songpa", "fr/metz"];
 /** What is read from every place, also when others are checked. */
 const ALWAYS = ["place.json", "border.json", "style.json", "buildings/*"];
-/** Small files that a test looks for in every place. Without them it would find nothing wrong, so they always come with the tests. */
-const TESTED = ["houses.json", "lifts.json", "road-facts.json"];
+/** Small files that a test looks for in every place. Without them it would find nothing wrong, so they always come with the tests. A place with a `houses.json` comes in full, because that test reads more of it. */
+const TESTED = ["houses.json", "lifts.json"];
 const ID = /^[a-z0-9-]+\/[a-z0-9-]+$/;
 
 const folders = (path) => readdirSync(path, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -66,9 +66,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     git(["sparse-checkout", "disable"]);
     console.log("This can change every place, so all of them are here.");
   } else {
-    only(lines());
+    only(lines([], [], kind === "tests" ? TESTED : []));
     const maps = folders(join(root, "places")).flatMap((c) => folders(join(root, "places", c)).map((n) => `${c}/${n}`)).filter((id) => existsSync(join(root, "places", id, "place.json"))).map((id) => ({ id, place: JSON.parse(readFileSync(join(root, "places", id, "place.json"), "utf8")) }));
-    if (kind === "tests") whole = [...new Set([...whole, ...named(["packages/opencities/tests", "site/tests"].map((f) => join(root, f)).filter((f) => existsSync(f)).flatMap((f) => readdirSync(f, { recursive: true }).filter((n) => /\.m?[jt]s$/.test(n)).map((n) => readFileSync(join(f, n), "utf8"))), maps.map((m) => m.id))])];
+    if (kind === "tests") whole = [...new Set([...whole, ...named(["packages/opencities/tests", "site/tests"].map((f) => join(root, f)).filter((f) => existsSync(f)).flatMap((f) => readdirSync(f, { recursive: true }).filter((n) => /\.m?[jt]s$/.test(n)).map((n) => readFileSync(join(f, n), "utf8"))), maps.map((m) => m.id)), ...maps.map((m) => m.id).filter((id) => existsSync(join(root, "places", id, "houses.json")))])];
     if (kind === "build") {
       const files = new Map(maps.map((m) => [m.id, []]));
       for (const f of git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "places/"]).split("\0")) { const [, a, b, ...rest] = f.split("/"); files.get(`${a}/${b}`)?.push(rest[0]); }

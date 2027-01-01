@@ -47,7 +47,8 @@ test("a checkout holds what changed, a little of the rest, and every map that ov
   const at = mkdtempSync(join(tmpdir(), "lean-")), git = (...a) => execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", ...a], { cwd: at, encoding: "utf8" }).trim();
   try {
     const put = (file, x) => { mkdirSync(dirname(join(at, file)), { recursive: true }); writeFileSync(join(at, file), JSON.stringify(x)); };
-    for (const [id, lat] of [["us/a", 40], ["us/b", 40.02], ["us/c", 50]]) { put(`places/${id}/place.json`, { center: [lat, -75], reach: 2000 }); for (const f of ["scene.json", "facts.json", "border.json", "models/x.json", "houses.json", "buildings/w1.json"]) put(`places/${id}/${f}`, {}); }
+    for (const [id, lat] of [["us/a", 40], ["us/b", 40.02], ["us/c", 50]]) { put(`places/${id}/place.json`, { center: [lat, -75], reach: 2000 }); for (const f of ["scene.json", "facts.json", "border.json", "models/x.json", "lifts.json", "buildings/w1.json"]) put(`places/${id}/${f}`, {}); }
+    put("places/us/a/houses.json", {});
     put("site/a.json", {}); git("init", "-q"); git("add", "-A"); git("commit", "-qm", "1");
     put("places/us/a/models/x.json", { changed: 1 }); git("commit", "-qam", "2");
     const env = join(at, ".git/env"), run = (...a) => { writeFileSync(env, ""); execFileSync("node", [script, ...a], { cwd: at, env: { ...process.env, GITHUB_ENV: env } }); return readFileSync(env, "utf8"); }, here = (f) => existsSync(join(at, f));
@@ -65,8 +66,8 @@ test("a checkout holds what changed, a little of the rest, and every map that ov
     assert.ok(here(`places/${/xx\/p\d/.exec(built)[0]}/new.json`));
     mkdirSync(join(at, "site/tests")); writeFileSync(join(at, "site/tests/b.test.mjs"), 'open("us/b");\n'); git("add", "site/tests"); git("commit", "-qm", "a test");
     assert.equal(run("tests", "HEAD^1", "HEAD"), "", "it only downloads");
-    for (const f of ["site/tests/b.test.mjs", "places/us/b/scene.json", "places/us/b/models/x.json", "places/us/c/houses.json", "places/us/c/place.json"]) assert.ok(here(f), f);
-    for (const f of ["places/us/a/scene.json", "places/us/c/scene.json"]) assert.ok(!here(f), f);
+    for (const f of ["site/tests/b.test.mjs", "places/us/b/scene.json", "places/us/b/models/x.json", "places/us/c/lifts.json", "places/us/c/place.json", "places/us/a/scene.json"]) assert.ok(here(f), f);
+    for (const f of ["places/us/c/scene.json", "places/us/c/models/x.json"]) assert.ok(!here(f), f);
     put("package.json", {}); git("add", "package.json"); git("commit", "-qm", "3");
     assert.equal(run("places", "HEAD^1", "HEAD"), "");
     assert.ok(here("places/us/b/models/x.json"), "shared code brings everything back");
